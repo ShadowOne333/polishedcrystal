@@ -12,7 +12,8 @@ ROMVERSION := 0x32	#0x30
 
 FILLER := 0xff
 
-COPYRIGHT = @$(shell date '+%Y') $(AUTHOR) v$(VERSION)
+#COPYRIGHT = @$(shell date '+%Y') $(AUTHOR) v$(VERSION)
+COPYRIGHT = @2001 GAME FREAK inc.
 
 ifneq ($(wildcard rgbds/.*),)
 RGBDS ?= rgbds/
@@ -40,7 +41,7 @@ RGBGFXFLAGS    = -Weverything
 ifeq ($(filter faithful,$(MAKECMDGOALS)),faithful)
 MODIFIERS := $(MODIFIERS)-faithful
 RGBASMFLAGS += -DFAITHFUL
-COPYRIGHT += F
+#COPYRIGHT += F
 endif
 ifeq ($(filter monochrome,$(MAKECMDGOALS)),monochrome)
 MODIFIERS := $(MODIFIERS)-monochrome
