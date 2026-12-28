@@ -12,30 +12,23 @@ I've had vague plans to make a Pokémon game for years. I'm very impressed by th
 
 ## Download and Play
 
-The **current official release** is **v3.2.3** (the “Polished Crystal” release). It's fully playable from start to finish and includes major overhauls to gameplay, mechanics, and quality of life. A more detailed changelog is forthcoming, but you can find the major highlights below.
+**[Download the latest official release](https://github.com/Rangi42/polishedcrystal/releases/latest)**
 
-- **[Download v3.2.3 here](https://github.com/Rangi42/polishedcrystal/releases/tag/v3.2.3)**
+For v3.3.0, download `polishedcrystal-3.3.0.gbc` or `polishedcrystal-faithful-3.3.0.gbc`. See the [FAQ](FAQ.md#which-file-do-i-need-to-play) for help choosing a file.
 
-The previous official version was [v3.1.1](https://github.com/Rangi42/polishedcrystal/releases/tag/v3.1.1) (February 1, 2025).
+**Upgrading to v3.3.0?** Even [v3.2.3](https://github.com/Rangi42/polishedcrystal/releases/tag/v3.2.3) saves need to be patched. Save near the stairs on the second floor of a Pokémon Center in your old game, back up your save, and use the [Polished Crystal Save Patcher](https://fellowship-of-the-roms.github.io/polished-save-patcher/) on a copy.
 
-*If you have any questions about playing or patching, [read the FAQ](FAQ.md)!*
+## What’s New in v3.3.0
 
-## What’s New in v3.2.3
+Here are some highlights since [v3.2.3](https://github.com/Rangi42/polishedcrystal/releases/tag/v3.2.3) (December 12, 2025).
 
-Below is a brief summary of the major changes and additions. A more detailed changelog will be released soon.
+- **A fourth player character**, Krys, based on the prototype design for Kris.
+- **New places to visit**, including a cable car from Route 3 to Mt. Moon Square and a zoo and aquarium in Fuchsia City.
+- **Daily weather changes** in parts of Johto and Kanto, and drifting cherry blossoms in Cherrygrove City and Cherrygrove Bay.
+- **Fossil revival in Johto** at the Ruins of Alph Research Center.
+- **New menu options** for nicknaming Pokémon and fishing again when nothing bites. Hidden Power’s type now appears on the summary screen and in battle.
 
-- **Customizable New Game Setup:** You can now toggle Natures and Abilities on/off, choose how EVs work (classic no-limit, modern 510 limit, or disabled), and configure various other gameplay options before starting a new adventure.
-- **DVs No Longer Determine Natures/Shininess/Gender/Unown Form:** DVs still affect color variation (slightly different hues for the same species), but everything else is now handled separately.
-- **Overhauled Battle Engine and HUD:**
-  - Abilities are now supported.
-  - Moves have been updated to behave more like their modern counterparts.
-  - Minor HUD improvements make battles more streamlined.
-- **Revamped Move Animations:** Many moves have updated animations.
-- **Optimized Engine and 60fps Overworld:** The game engine has been heavily optimized for smoother performance, and the overworld now runs at 60 frames per second.
-- **Storage System Redesign:** The PC storage interface is more like modern Pokémon games. You can switch boxes, move Pokémon around, and manage your party with minimal saving hassles.
-- **HGSS-Inspired Pokédex:** The new Pokédex includes base stats, egg groups, and a more comprehensive encounter map showing *all* methods of obtaining Pokémon.
-- **Enhanced Overworld Weather:** Instead of just darkening the screen, you’ll now see proper rain, snow, or sandstorms in applicable areas.
-- **Revamped Summary Screen:** Replaces the vanilla stats screen. Shows nature, abilities, seen and caught data, and more.
+See the [full changelog](CHANGELOG.md) for more additions, changes, and bug fixes. It contains spoilers.
 
 ## Features
 
@@ -69,13 +62,13 @@ Additional resource:
 
 ## Screenshots
 
-![title-screen](screenshots/title-screen.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/title-screen.png"><img src="screenshots/title-screen.gif" alt="Polished Crystal v3.3.0 title screen"></picture>
 ![which-photo](screenshots/which-photo.png)
 ![running-shoes](screenshots/running-shoes.png)
 ![town-map](screenshots/town-map.png)
   
 ![lyra](screenshots/lyra.png)
-![cherrygrove-city](screenshots/cherrygrove-city.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/cherrygrove-city.png"><img src="screenshots/cherrygrove-city.gif" alt="Cherry blossoms falling in Cherrygrove City"></picture>
 ![pokemon-center](screenshots/pokemon-center.png)
 ![bag](screenshots/bag.png)
   
@@ -92,9 +85,9 @@ Additional resource:
 ![wonder-trade](screenshots/wonder-trade.png)
 ![ecruteak-shrine](screenshots/ecruteak-shrine.png)
 ![cowgirl](screenshots/cowgirl.png)
-![olivine-city](screenshots/olivine-city.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/olivine-city.png"><img src="screenshots/olivine-city.gif" alt="Waves at the Olivine City docks"></picture>
   
-![remoraid](screenshots/remoraid.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/cable-car.png"><img src="screenshots/cable-car.gif" alt="Riding the cable car from Route 3 to Mt. Moon Square"></picture>
 ![team-rocket](screenshots/team-rocket.png)
 ![steelix](screenshots/steelix.png)
 ![custom-map](screenshots/custom-map.png)
@@ -107,21 +100,21 @@ Additional resource:
 ![leppa-berry](screenshots/leppa-berry.png)
 ![regional-forms](screenshots/regional-forms.png)
 ![move-reminder](screenshots/move-reminder.png)
-![moves](screenshots/moves.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/moves.png"><img src="screenshots/moves.gif" alt="Dratini’s Summary screen showing the details of its four moves"></picture>
   
-![sylveon-moonblast](screenshots/sylveon-moonblast.png)
-![togetic-fairy-wind](screenshots/togetic-fairy-wind.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/sylveon-moonblast.png"><img src="screenshots/sylveon-moonblast.gif" alt="The moon rises as Sylveon uses Moonblast"></picture>
+![togetic-dazzling-gleam](screenshots/togetic-dazzling-gleam.png)
 ![aerodactyl-fossil](screenshots/aerodactyl-fossil.png)
 ![cerulean-city](screenshots/cerulean-city.png)
   
 ![celadon-city](screenshots/celadon-city.png)
-![weather](screenshots/weather.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/weather.png"><img src="screenshots/weather.gif" alt="Rain falling at the Lake of Rage"></picture>
 ![viridian-forest](screenshots/viridian-forest.png)
 ![mismagius](screenshots/mismagius.png)
   
 ![fighting-dojo](screenshots/fighting-dojo.png)
 ![silph-co](screenshots/silph-co.png)
-![stormy-beach](screenshots/stormy-beach.png)
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/stormy-beach.png"><img src="screenshots/stormy-beach.gif" alt="Rain and a flash of lightning at Stormy Beach"></picture>
 ![rock-tunnel](screenshots/rock-tunnel.png)
   
 ![safari-zone](screenshots/safari-zone.png)
