@@ -8134,7 +8134,25 @@ InitEnemy:
 	ld a, WILD_BATTLE
 	ld [wBattleMode], a
 	call LoadEnemyWildmon
+
+	; Lake of Rage Gyarados: level 35, plain form
+	ld a, [wTempEnemyMonSpecies]
+	cp GYARADOS
+	jr nz, .not_lake_gyarados
+	ld a, [wTempEnemyMonForm]
+	and SPECIESFORM_MASK
+	cp GYARADOS_RED_FORM
+	jr nz, .not_lake_gyarados
+	ld a, [wOTPartyMon1Level]
+	cp 35
+	jr nz, .not_lake_gyarados
+
+	ld a, [wOTPartyMon1Shiny]
+	or SHINY_MASK
+	ld [wOTPartyMon1Shiny], a
+.not_lake_gyarados
 	call SetEnemyTurn
+
 	ld a, 1
 	ld [wEnemySwitchTarget], a
 	call SendInUserPkmn
