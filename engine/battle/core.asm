@@ -3007,7 +3007,7 @@ _CheckActiveSubPic:
 NewUserMonStatus_BatonPass:
 	ldh a, [hBattleTurn]
 	and a
-	jmp z, NewBattleMonStatus_BatonPass
+	jr z, NewBattleMonStatus_BatonPass
 NewEnemyMonStatus_BatonPass:
 	call ResetMutualVolatiles
 	ld hl, wEnemySubStatus1
@@ -3026,8 +3026,6 @@ NewEnemyMonStatus_BatonPass:
 ResetBatonPassSubstatuses:
 	ld a, 1 << SUBSTATUS_CURSE
 	and [hl]
-	ld [hli], a
-	xor a
 	ld [hli], a
 	; substatus2
 	xor a
@@ -3404,7 +3402,7 @@ SpikesDamage_GotAbility:
 	call CheckIfUserIsPoisonType
 	pop hl
 	pop bc
-	ret z
+	ret nz
 	ld a, ~HAZARDS_TOXIC_SPIKES
 	and [hl]
 	ld [hl], a
