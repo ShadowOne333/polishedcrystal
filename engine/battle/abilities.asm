@@ -575,6 +575,9 @@ TargetFaintAbilities:
 InnardsOutAbility:
 	farcall GetFutureSightUser
 	ret nz
+	call GetOpponentIgnorableAbility
+	cp MAGIC_GUARD
+	ret z
 	call BeginAndShowUserAbility
 	call SwitchTurn
 	ld a, [wDamageTaken]
@@ -1886,9 +1889,10 @@ RecklessAbility:
 	ret z
 	ld a, BATTLE_VARS_MOVE_EFFECT
 	call GetBattleVar
-	cp EFFECT_RECOIL_HIT
-	jr z, .ok
 	cp EFFECT_JUMP_KICK
+	jr z, .ok
+	ld b, recoil_command
+	farcall HasBattleCommand
 	ret nz
 .ok
 	ln a, 6, 5 ; x1.2
