@@ -326,16 +326,20 @@ CheckOpponentForfeit:
 	ret
 
 DetermineMoveOrder:
-	; Switching and using an item are NO_MOVE, which has a priority of +10
+	; We want to run this function first, because it handles Custap Berry,
+	; which should be consumed even if moves have different priority brackets.
+	call CheckMoveSpeed
+	push af
 	call CompareMovePriority
 	jr z, .equal_priority
+	pop bc
 	jr c, .player_first
 .enemy_first
 	and a
 	ret
 
 .equal_priority
-	call CheckMoveSpeed
+	pop af
 	jr nz, .enemy_first
 .player_first
 	scf
@@ -495,7 +499,7 @@ ParsePlayerAction:
 	jr nz, .locked_in
 	ld a, [wBattlePlayerAction]
 	cp $2
-	jr z, .reset_rage
+	jr z, .reset_protect
 	and a
 	jr nz, .reset_bide
 	xor a
@@ -526,13 +530,6 @@ ParsePlayerAction:
 	ld [wPlayerCharging], a
 
 	ld a, [wPlayerMoveStruct + MOVE_EFFECT]
-	cp EFFECT_RAGE
-	jr z, .continue_rage
-	ld hl, wPlayerSubStatus4
-	res SUBSTATUS_RAGE, [hl]
-
-.continue_rage
-	ld a, [wPlayerMoveStruct + MOVE_EFFECT]
 	cp EFFECT_PROTECT
 	jr z, .continue_protect
 	cp EFFECT_ENDURE
@@ -547,19 +544,15 @@ ParsePlayerAction:
 .locked_in
 	xor a
 	ld [wPlayerProtectCount], a
-	ld hl, wPlayerSubStatus4
-	res SUBSTATUS_RAGE, [hl]
 
 .continue_protect
 	call ParseEnemyAction
 	xor a
 	ret
 
-.reset_rage
+.reset_protect
 	xor a
 	ld [wPlayerProtectCount], a
-	ld hl, wPlayerSubStatus4
-	res SUBSTATUS_RAGE, [hl]
 .lavender_ghost
 	xor a
 	ret
@@ -632,6 +625,7 @@ EnemyCanFlee:
 CompareMovePriority:
 ; Compare the priority of the player and enemy's moves.
 ; Return carry if the player goes first, or z if they match.
+; Switching and using an item are NO_MOVE, which has a priority of +10.
 	call SetPlayerTurn
 	call GetMovePriority
 	ld b, a
@@ -693,12 +687,16 @@ PerformMove:
 	ld a, BATTLE_VARS_SUBSTATUS2
 	call GetBattleVarAddr
 	res SUBSTATUS_IN_ABILITY, [hl]
-	ld a, BATTLE_VARS_MOVE
+	ld a, BATTLE_VARS_MOVE_EFFECT
 	call GetBattleVar
-	cp DESTINY_BOND
+	cp EFFECT_DESTINY_BOND
 	jr z, .skip_destinybond_reset
 	res SUBSTATUS_DESTINY_BOND, [hl]
 .skip_destinybond_reset
+	cp EFFECT_RAGE
+	jr z, .skip_rage_reset
+	res SUBSTATUS_RAGE, [hl]
+.skip_rage_reset
 	call HasUserFainted
 	jr z, .end_protect
 	farcall DoTurn
@@ -1150,86 +1148,17 @@ GetUserSwitchTarget:
 
 SendInUserPkmn:
 ; sends in the new pokémon
-	; Reset all volatiles not preserved by Baton Pass.
-	call BreakAttractionAndResetMirrorHerb
-	ld a, BATTLE_VARS_SUBSTATUS1
-	call GetBattleVarAddr
-	ld a, 1 << SUBSTATUS_CURSE
-	and [hl]
-	ld [hli], a
-	; substatus2
-	xor a
-	ld [hli], a
-	; substatus3
-	ld a, 1 << SUBSTATUS_CONFUSED ; only flag here that should be preserved
-	and [hl]
-	ld [hli], a
-	; substatus4
-	ld a, 1 << SUBSTATUS_FOCUS_ENERGY | 1 << SUBSTATUS_SUBSTITUTE | 1 << SUBSTATUS_LEECH_SEED
-	and [hl]
-	ld [hl], a
-
-	call GetTurnsTaken
-	ld [hl], 0
-
-	; Reset Disable, Encore, and Cud Chew statuses
-	ldh a, [hBattleTurn]
-	and a
-	ld hl, wPlayerDisableCount
-	ld de, wPlayerEncoreCount
-	ld bc, wPlayerCudChewBerry
-	jr z, .got_encore_and_disable
-	ld hl, wEnemyDisableCount
-	ld de, wEnemyEncoreCount
-	ld bc, wEnemyCudChewBerry
-.got_encore_and_disable
-	xor a
-	ld [hl], a
-	ld [de], a
-	ld [bc], a
-
-	ldh a, [hBattleTurn]
-	and a
-	jr nz, .reset_used_moves_done
-	ld hl, wPlayerUsedMoves
-rept NUM_MOVES - 1
-	ld [hli], a
-endr
-	ld [hl], a
-
-.reset_used_moves_done
-	; for non-baton pass, just reset everything
+	; Reset volatiles, more if Baton Pass wasn't used.
 	ld a, [wDeferredSwitch]
 	bit SWITCH_BATON_PASS, a
-	jr nz, .volatile_done
-	ld a, BATTLE_VARS_SUBSTATUS1
-	call GetBattleVarAddr
-	xor a
-	ld [hli], a
-	ld [hli], a
-	ld [hli], a
-	ld [hl], a
+	push af
+	call nz, NewUserMonStatus_BatonPass
+	pop af
+	call z, NewUserMonStatus
 
 	ld a, EFFECTIVE
 	ld [wTypeModifier], a
-	ld bc, NUM_LEVEL_STATS
-	ldh a, [hBattleTurn]
-	and a
-	ld hl, wPlayerStatLevels
-	jr z, .got_stat_levels
-	ld hl, wEnemyStatLevels
-.got_stat_levels
-	ld a, BASE_STAT_LEVEL
-	rst ByteFill
-	ldh a, [hBattleTurn]
-	and a
-	jr nz, .new_enemy_mon_status
-	call NewBattleMonStatus
-	jr .volatile_done
-.new_enemy_mon_status
-	call NewEnemyMonStatus
 
-.volatile_done
 	; Starting with 8gen, ability ignorance no longer affects the move user,
 	; but does affect other Pokémon on the move user's side. This includes
 	; Pokémon switched into the same slot during move execution.
@@ -2118,7 +2047,7 @@ FaintUserPokemon:
 	call HasUserFainted
 	ret nz
 
-	call BreakAttractionAndResetMirrorHerb
+	call ResetMutualVolatiles
 
 	xor a
 	ld [wPlayerWrapCount], a
@@ -3069,29 +2998,66 @@ _CheckActiveSubPic:
 	bit SWITCH_BATON_PASS, a
 	ret
 
-NewEnemyMonStatus:
+NewUserMonStatus_BatonPass:
+	ldh a, [hBattleTurn]
+	and a
+	jmp z, NewBattleMonStatus_BatonPass
+NewEnemyMonStatus_BatonPass:
+	call ResetMutualVolatiles
+	ld hl, wEnemySubStatus1
+	call ResetBatonPassSubstatuses
 	xor a
 	ld [wEnemySelectedMove], a
-	ld [wLastPlayerCounterMove], a
-	ld [wLastEnemyCounterMove], a
 	ld [wLastEnemyMove], a
+	ld [wEnemyDisableCount], a
+	ld [wEnemyEncoreCount], a
+	ld [wEnemyCudChewBerry], a
+	ld [wEnemyProtectCount], a
+	ld [wEnemyToxicCount], a
+	ld [wEnemyTurnsTaken], a
+	ret
+
+ResetBatonPassSubstatuses:
+	ld a, 1 << SUBSTATUS_CURSE
+	and [hl]
+	ld [hli], a
+	xor a
+	ld [hli], a
+	; substatus2
+	xor a
+	ld [hli], a
+	; substatus3
+	ld a, 1 << SUBSTATUS_CONFUSED ; only flag here that should be preserved
+	and [hl]
+	ld [hli], a
+	; substatus4
+	ld a, 1 << SUBSTATUS_FOCUS_ENERGY | 1 << SUBSTATUS_SUBSTITUTE | 1 << SUBSTATUS_LEECH_SEED
+	and [hl]
+	ld [hl], a
+	ret
+
+NewUserMonStatus:
+	ldh a, [hBattleTurn]
+	and a
+	jr z, NewBattleMonStatus
+NewEnemyMonStatus:
+	call NewEnemyMonStatus_BatonPass
+	xor a
 	ld hl, wEnemySubStatus1
 	ld [hli], a
 	ld [hli], a
 	ld [hli], a
 	ld [hl], a
-	ld [wEnemyDisableCount], a
-	ld [wEnemyEncoreCount], a
-	ld [wEnemyProtectCount], a
-	ld [wEnemyToxicCount], a
 	ld [wEnemyPerishCount], a
-	ld [wPlayerWrapCount], a
-	ld [wEnemyWrapCount], a
-	ld [wEnemyTurnsTaken], a
+	ld hl, wEnemyStatLevels
+	ld bc, NUM_LEVEL_STATS
+	ld a, BASE_STAT_LEVEL
+	rst ByteFill
+
+	; Reset Mean Look used by the player
 	ld hl, wPlayerSubStatus2
 	res SUBSTATUS_CANT_RUN, [hl]
 	; fallthrough
-
 ResetEnemyAbility:
 	push hl
 	ld hl, wEnemyMonPersonality
@@ -3104,6 +3070,45 @@ ResetEnemyAbility:
 	xor a
 	ret
 
+NewBattleMonStatus_BatonPass:
+	call ResetMutualVolatiles
+	ld hl, wPlayerSubStatus1
+	call ResetBatonPassSubstatuses
+	xor a
+	ld [wPlayerSelectedMove], a
+	ld [wLastPlayerMove], a
+	ld [wPlayerDisableCount], a
+	ld [wPlayerEncoreCount], a
+	ld [wPlayerCudChewBerry], a
+	ld [wPlayerProtectCount], a
+	ld [wPlayerToxicCount], a
+	ld [wPlayerTurnsTaken], a
+
+	; Reset AI-related move info since we are about to switch to a new mon.
+	ld hl, wPlayerUsedMoves
+rept NUM_MOVES - 1
+	ld [hli], a
+endr
+	ld [hl], a
+	ret
+
+NewBattleMonStatus:
+	call NewBattleMonStatus_BatonPass
+	ld hl, wPlayerSubStatus1
+	ld [hli], a
+	ld [hli], a
+	ld [hli], a
+	ld [hl], a
+	ld [wPlayerPerishCount], a
+	ld hl, wPlayerStatLevels
+	ld bc, NUM_LEVEL_STATS
+	ld a, BASE_STAT_LEVEL
+	rst ByteFill
+
+	; Reset Mean Look used by the enemy
+	ld hl, wEnemySubStatus2
+	res SUBSTATUS_CANT_RUN, [hl]
+	; fallthrough
 ResetPlayerAbility:
 	push hl
 	ld hl, wBattleMonPersonality
@@ -3245,35 +3250,13 @@ SendOutPlayerMon:
 	ldh [hBGMapMode], a
 	ret
 
-NewBattleMonStatus:
+ResetMutualVolatiles:
+; Reset volatiles that rely on the presence of both current battlers.
 	xor a
-	ld [wPlayerSelectedMove], a
 	ld [wLastPlayerCounterMove], a
 	ld [wLastEnemyCounterMove], a
-	ld [wLastPlayerMove], a
-	ld hl, wPlayerSubStatus1
-	ld [hli], a
-	ld [hli], a
-	ld [hli], a
-	ld [hl], a
-	ld hl, wPlayerUsedMoves
-rept NUM_MOVES - 1
-	ld [hli], a
-endr
-	ld [hl], a
-	ld [wPlayerDisableCount], a
-	ld [wPlayerEncoreCount], a
-	ld [wPlayerProtectCount], a
-	ld [wPlayerToxicCount], a
-	ld [wPlayerPerishCount], a
-	ld [wEnemyWrapCount], a
 	ld [wPlayerWrapCount], a
-	ld [wPlayerTurnsTaken], a
-	ld hl, wEnemySubStatus2
-	res SUBSTATUS_CANT_RUN, [hl]
-	jmp ResetPlayerAbility
-
-BreakAttractionAndResetMirrorHerb:
+	ld [wEnemyWrapCount], a
 	ld hl, wPlayerSubStatus1
 	res SUBSTATUS_IN_LOVE, [hl]
 	ld hl, wEnemySubStatus1
@@ -3387,13 +3370,6 @@ SpikesDamage_GotAbility:
 	pop de
 	jr nz, .end_hazards
 
-	push bc
-	farcall GetUserItemAfterUnnerve
-	ld a, b
-	cp HELD_HEAVY_BOOTS
-	pop bc
-	ret z
-
 	ldh a, [hBattleTurn]
 	and a
 	ld hl, wPlayerHazards
@@ -3401,11 +3377,32 @@ SpikesDamage_GotAbility:
 	ld hl, wEnemyHazards
 .ok
 	push hl
+	push bc
+	farcall GetUserItemAfterUnnerve
+	ld a, b
+	cp HELD_HEAVY_BOOTS
+	pop bc
+	pop hl
+	jr z, .RemoveToxicSpikesIfPoisonType
+
+	push hl
 	call .Spikes
 	pop hl
 	call .ToxicSpikes
 .end_hazards
 	jmp HandleEntryItems
+
+.RemoveToxicSpikesIfPoisonType:
+	push bc
+	push hl
+	call CheckIfUserIsPoisonType
+	pop hl
+	pop bc
+	ret z
+	ld a, ~HAZARDS_TOXIC_SPIKES
+	and [hl]
+	ld [hl], a
+	ret
 
 .Spikes:
 	ld a, b
@@ -3432,26 +3429,11 @@ SpikesDamage_GotAbility:
 	jmp StdBattleTextbox
 
 .ToxicSpikes:
+	call .RemoveToxicSpikesIfPoisonType
 	ld a, [hl]
 	and HAZARDS_TOXIC_SPIKES
 	ret z
 
-	push af
-	push bc
-	push hl
-	call CheckIfUserIsPoisonType
-	pop hl
-	pop bc
-	jr nz, .no_poison_type
-	pop af
-
-	; Grounded Poison types absorb the Toxic Spikes
-	xor [hl]
-	ld [hl], a
-	ret
-
-.no_poison_type
-	pop af
 	push bc
 	push hl
 	call SwitchTurn
@@ -5193,7 +5175,6 @@ MoveSelectionScreen:
 
 	; Lock in the used move as last move
 	call SetPlayerTurn
-	call SetChoiceLock
 	call LoadTempTileMapToTileMap
 	ld a, CGB_BATTLE_COLORS
 	call GetCGBLayout
@@ -5322,28 +5303,6 @@ MoveSelectionScreen:
 .no_delay
 	call WaitPressAorB_BlinkCursor
 	jmp .start_over
-
-SetChoiceLock:
-; Set choice lock to move choice c (0-3)
-	push hl
-	push bc
-	ldh a, [hBattleTurn]
-	and a
-	ld hl, wPlayerEncoreCount
-	jr z, .got_encore_count
-	ld hl, wEnemyEncoreCount
-.got_encore_count
-	ld a, [hl]
-	and $f
-	ld b, a
-	ld a, c
-	inc a
-	swap a
-	or b
-	ld [hl], a
-	pop bc
-	pop hl
-	ret
 
 GetDisableEncoreMoves:
 ; Sets d to disabled move ID and e to encored/choiced move ID.
@@ -5833,7 +5792,7 @@ ParseEnemyAction:
 	cp BATTLEACTION_STRUGGLE
 	jr z, .struggle
 	cp BATTLEACTION_SWITCH1
-	jr nc, ResetVarsForSubstatusRage
+	jr nc, ResetProtectCount
 	ld [wCurEnemyMoveNum], a
 	ld c, a
 	ld a, [wEnemySubStatus3]
@@ -5847,7 +5806,6 @@ ParseEnemyAction:
 	call SetEnemyTurn
 	ld a, [wCurEnemyMoveNum]
 	ld c, a
-	call SetChoiceLock
 	ld hl, wEnemyMonMoves
 	ld b, 0
 	add hl, bc
@@ -5865,26 +5823,18 @@ ParseEnemyAction:
 	call SetEnemyTurn
 	ld a, [wCurEnemyMoveNum]
 	ld c, a
-	call SetChoiceLock
 	call CheckLockedIn
-	jr nz, ResetVarsForSubstatusRage
+	jr nz, ResetProtectCount
 
 .skip_load
 	call SetEnemyTurn
 	farcall UpdateMoveData
 	call CheckLockedIn
-	jr nz, .raging
+	jr nz, .check_protection
 	xor a
 	ld [wEnemyCharging], a
 
-.raging
-	ld a, [wEnemyMoveStruct + MOVE_EFFECT]
-	cp EFFECT_RAGE
-	jr z, .no_rage
-	ld hl, wEnemySubStatus4
-	res SUBSTATUS_RAGE, [hl]
-
-.no_rage
+.check_protection
 	ld a, [wEnemyMoveStruct + MOVE_EFFECT]
 	cp EFFECT_PROTECT
 	ret z
@@ -5898,11 +5848,9 @@ ParseEnemyAction:
 	ld a, STRUGGLE
 	jr .finish
 
-ResetVarsForSubstatusRage:
+ResetProtectCount:
 	xor a
 	ld [wEnemyProtectCount], a
-	ld hl, wEnemySubStatus4
-	res SUBSTATUS_RAGE, [hl]
 	ret
 
 LinkBattleError:
