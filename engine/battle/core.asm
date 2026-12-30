@@ -1593,7 +1593,8 @@ GetNonfullPPMove:
 	ret
 
 ReconsumeLeppaBerry:
-	farcall CheckItemHeldEffect
+	farcall GetCurItemHeldEffect
+	ld a, b
 	cp HELD_RESTORE_PP
 	ret nz
 	call PreparePPRestore
@@ -3390,11 +3391,13 @@ SpikesDamage_GotAbility:
 	jr z, .RemoveToxicSpikesIfPoisonType
 
 	push hl
+	push bc
 	call .Spikes
+	pop bc
 	pop hl
 	call .ToxicSpikes
 .end_hazards
-	jmp HandleEntryItems
+	jr HandleEntryItems
 
 .RemoveToxicSpikesIfPoisonType:
 	push bc
@@ -3438,50 +3441,23 @@ SpikesDamage_GotAbility:
 	and HAZARDS_TOXIC_SPIKES
 	ret z
 
-	push bc
 	push hl
 	call SwitchTurn
-	ld b, c
+	ld b, 1
 	farcall CanPoisonTarget
-	push af
-	call SwitchTurn
-	pop af
 	pop hl
-	pop bc
-	ret nz
+	jr z, .switchturn
 
 	ld a, [hl]
 	and HAZARDS_TOXIC_SPIKES
 	cp (HAZARDS_TOXIC_SPIKES / 3) * 2
-	ld a, 1 << PSN
-	ld hl, WasPoisonedText
+	ld b, 1 << PSN
 	jr nz, .no_toxic
-	or 1 << TOX
-	ld hl, BadlyPoisonedText
+	ld b, 1 << TOX | 1 << PSN
 .no_toxic
-	push bc
-	push hl
-	push af
-	ld a, BATTLE_VARS_STATUS
-	call GetBattleVarAddr
-	pop af
-	ld [hl], a
-	ld de, ANIM_PSN
-	call PlayBattleAnimDE
-	call RefreshBattleHuds
-	pop hl
-
-	call SwitchTurn
-	call StdBattleTextbox
-	pop bc
-	ld a, c
-	and a
-	jr z, .no_synchronize
-	farcall PostStatusWithSynchronize
-	jr .poststatus_done
-.no_synchronize
-	farcall PostStatus
-.poststatus_done
+	ld c, 1
+	farcall _StatusTarget
+.switchturn
 	jmp SwitchTurn
 
 HandleEntryItems:
@@ -3532,10 +3508,8 @@ PursuitSwitch:
 
 ReconsumeDefendHitBerry:
 ; treat it as a stat boost berry
-	farcall CheckItemParam
-	ld c, a
-	farcall CheckItemHeldEffect
-	ld b, a
+	farcall GetCurItemHeldEffect
+	ld a, b
 	cp HELD_DEFEND_HIT
 	ret nz
 	call ConvertDefendHitBerryToStatBoost
@@ -3590,10 +3564,7 @@ HandleStatBoostBerry:
 	farjp ConsumeUserItem
 
 ReconsumeStatBoostBerry:
-	farcall CheckItemParam
-	ld c, a
-	farcall CheckItemHeldEffect
-	ld b, a
+	farcall GetCurItemHeldEffect
 _HeldStatBoostBerry:
 	ld a, b
 	ld b, c
@@ -3652,13 +3623,15 @@ ReconsumeHPHealingItem:
 ; treat Enigma Berry as a HP-recovery berry
 	call CheckFullHP
 	ret z
-	ld hl, wCurItem
-	farcall CheckItemHeldEffect
-	ld b, a
+	farcall GetCurItemHeldEffect
+	ld a, b
 	cp HELD_ENIGMA_BERRY
 	jr nz, .continue
 	ld b, HELD_BERRY
 .continue
+	; This is needed because _HeldHPHealingItem checks item ID for restoring
+	; 1/4 or 1/3 HP. Maybe we should instead use sentinels in HP amounts?
+	ld hl, wCurItem
 	call _HeldHPHealingItem
 	ret nz
 ReconsumeBattleItem:
@@ -3797,10 +3770,7 @@ _ItemRecoveryAnim::
 	jmp PopBCDEHL
 
 ReconsumeHeldStatusHealingItem:
-	farcall CheckItemParam
-	ld c, a
-	farcall CheckItemHeldEffect
-	ld b, a
+	farcall GetCurItemHeldEffect
 	call _HeldStatusHealingItem
 	ret z
 	jmp ReconsumeBattleItem
@@ -3862,10 +3832,7 @@ _HeldStatusHealingItem:
 	ret
 
 ReconsumeConfusionHealingItem:
-	farcall CheckItemParam
-	ld c, a
-	farcall CheckItemHeldEffect
-	ld b, a
+	farcall GetCurItemHeldEffect
 	call _HeldConfusionHealingItem
 	ret z
 	jmp ReconsumeBattleItem
