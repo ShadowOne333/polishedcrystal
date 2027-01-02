@@ -62,7 +62,6 @@ INCLUDE "engine/battle/move_effects/substitute.asm"
 INCLUDE "engine/battle/move_effects/sucker_punch.asm"
 INCLUDE "engine/battle/move_effects/teleport.asm"
 INCLUDE "engine/battle/move_effects/thief.asm"
-INCLUDE "engine/battle/move_effects/thunder.asm"
 INCLUDE "engine/battle/move_effects/transform.asm"
 INCLUDE "engine/battle/move_effects/tri_attack.asm"
 INCLUDE "engine/battle/move_effects/trick.asm"
@@ -1112,10 +1111,6 @@ BattleCommand_doturn:
 BattleCommand_hastarget:
 	ld a, BATTLE_VARS_MOVE_EFFECT
 	call GetBattleVar
-	cp EFFECT_SPIKES
-	jr z, .allow_fainted
-	cp EFFECT_TOXIC_SPIKES
-	jr z, .allow_fainted
 	cp EFFECT_FLY
 	jr z, .chargeup_move
 	cp EFFECT_SOLAR_BEAM
@@ -1125,12 +1120,12 @@ BattleCommand_hastarget:
 	ld a, BATTLE_VARS_SUBSTATUS3
 	call GetBattleVar
 	and 1 << SUBSTATUS_CHARGED
-	jr z, .allow_fainted
+	jr z, BattleCommand_pressure
 
 .regular
 	; If the target is fainted, abort the move
 	call HasOpponentFainted
-	jr nz, .not_fainted
+	jr nz, BattleCommand_pressure
 
 	call BattleCommand_movedelay
 	ld hl, ButItFailedText
@@ -1138,14 +1133,8 @@ BattleCommand_hastarget:
 	call CantMove
 	jmp EndMoveEffect
 
-.allow_fainted
-	; We still need to check if the target is fainted, because if they are, we
-	; should not proc Pressure.
-	call HasOpponentFainted
-	ret z
-
-.not_fainted
-	; Handle Pressure
+BattleCommand_pressure:
+; Used for moves that target the field, yet should allow Pressure to proc.
 	call GetOpponentIgnorableAbility
 	cp PRESSURE
 	ret nz
@@ -1192,6 +1181,15 @@ BattleConsumePP:
 
 	; Choice locking applies after PP decrement.
 	call SetChoiceLock
+
+	; Restore PP if we reached zero.
+	push hl
+	push de
+	push bc
+	farcall TryPPRestore
+	pop bc
+	pop de
+	pop hl
 
 	ld a, BATTLE_VARS_SUBSTATUS2
 	call GetBattleVar
@@ -1407,14 +1405,14 @@ UserValidBattleItem:
 	; Get item, species and form data.
 	ld hl, wBattleMonItem
 	call GetUserMonAttr
-	ld a, [hl]
-	ld de, wBattleMonSpecies - wBattleMonItem
-	add hl, de
-	ld c, [hl]
-	ld de, wBattleMonForm - wBattleMonSpecies
-	add hl, de
-	ld b, [hl]
-	ld d, a
+	ld d, [hl]
+
+	ld a, MON_SPECIES
+	call TrueUserPartyAttr
+	ld c, a
+	ld a, MON_FORM
+	call TrueUserPartyAttr
+	ld b, a
 	ld hl, .ValidBattleItemTable
 
 .loop
@@ -1529,7 +1527,8 @@ UserCanLoseItem:
 	jmp CompareSpeciesForm
 
 .EssentialItemTable:
-	species_battle_item ARMOR_SUIT, MEWTWO, MEWTWO_ARMORED_FORM
+	; A plain Mewtwo shouldn't acquire Armor Suit, so disallow any form.
+	species_battle_item ARMOR_SUIT, MEWTWO
 	db 0
 
 CheckAirBalloon:
@@ -2329,10 +2328,30 @@ BattleCommand_checkhit:
 ; Returns z if the move used always hits in the current weather
 	call GetSolarizedWeather
 	call nz, GetWeatherAfterOpponentUmbrella
+	cp WEATHER_SUN
+	jr z, .SunAccCheck
 	cp WEATHER_RAIN
 	jr z, .RainAccCheck
 	cp WEATHER_HAIL
 	jr z, .HailAccCheck
+	ret
+
+.SunAccCheck:
+; always returns nz (we merely want to lower accuracy for some moves)
+	ld a, BATTLE_VARS_MOVE_ANIM
+	call GetBattleVar
+
+	cp THUNDER
+	jr z, .reduce_accuracy
+	cp HURRICANE
+	ret nz
+
+.reduce_accuracy
+	ld a, BATTLE_VARS_MOVE_ACCURACY
+	call GetBattleVarAddr
+	ld a, 50
+	ld [hl], a
+	and a ; return nz
 	ret
 
 .RainAccCheck:
@@ -2702,6 +2721,68 @@ BattleCommand_failuretext:
 	jmp EndMoveEffect
 
 BattleCommand_applydamage:
+	; Check if the damage hit a substitute.
+	call ResetSubHit
+	call CheckSubstituteOpp
+	call nz, SetSubHit
+
+	; Deal the damage.
+	call CheckEndurance
+	push bc
+	call TakeDamage
+	pop bc
+	call ResolveEndurance
+
+	ld hl, wCurDamage + 1
+	ld de, wDamageTaken + 1
+	ld a, [de]
+	add [hl]
+	ld [de], a
+	dec de
+	dec hl
+	ld a, [de]
+	push af
+	and $f0
+	ld b, a
+	pop af
+	ld a, [de]
+	adc [hl]
+	ld c, a
+	sub b
+	and $f0
+	ld a, $f
+	jr nz, .got_hi_damage
+	ld a, c
+.got_hi_damage
+	and $f
+	or b
+	ld [de], a
+	ret
+
+CheckSelfEndurance:
+; For hitting self in confusion.
+	call SwitchTurn
+	ld hl, FalseSwipeNoSub
+	call DoCheckEndurance
+	jmp SwitchTurn
+
+CheckEndurance:
+; Check and apply self-KO-prevention (Endure, Sturdy, etc.).
+; Returns carry if endurance applies.
+	ld hl, BattleCommand_falseswipe
+	; fallthrough
+DoCheckEndurance:
+	push hl
+	call .do_it
+	pop hl
+	ld a, b
+	and a
+	call nz, _hl_
+	ret c
+	ld b, 0
+	ret
+
+.do_it
 ; b is set to an endure flag as follows:
 ; 0 - Nothing
 ; 1 - Endure (the move)
@@ -2709,29 +2790,11 @@ BattleCommand_applydamage:
 ; 3 - Nonconsumable item (i.e. Focus Band)
 ; 4 - Item consumed after use (i.e. Focus Sash)
 ; 5 - High Affection
-	call ResetSubHit
-	call CheckSubstituteOpp
-	call nz, SetSubHit
-
 	ld a, BATTLE_VARS_SUBSTATUS1_OPP
 	call GetBattleVar
 	bit SUBSTATUS_ENDURE, a
-	jr z, .not_enduring
-	ld b, $1
-	jr .enduring
-
-.not_enduring
-	call CheckOpponentAffection
-	jr z, .cont
-
-	; chance to endure: AffLevel * 5 + 5
-	inc a
-	ld b, a
-	ld a, 20
-	call BattleRandomRange
-	cp b
-	ld b, 5
-	jr c, .enduring
+	ld b, 1
+	ret nz
 
 .cont
 	; Sturdy and Focus Sash only trigger if the foe has full HP.
@@ -2741,37 +2804,45 @@ BattleCommand_applydamage:
 	call GetOpponentIgnorableAbility
 	cp STURDY
 	ld b, 2
-	jr z, .enduring
+	ret z
 
 	call GetOpponentItem
 	ld a, b
 	cp HELD_FOCUS_SASH
 	ld b, 4
-	jr z, .enduring
+	ret z
 
 .not_full_hp
 	call GetOpponentItem
 	ld a, b
 	cp HELD_FOCUS_BAND
 	ld b, 3
-	jr nz, .no_endure
+	jr nz, .check_affection
 
 	ld a, 100
 	call BattleRandomRange
 	cp c
-	jr nc, .no_endure
-.enduring
-	push bc
-	call BattleCommand_falseswipe
-	pop bc
-	jr c, .okay
-.no_endure
-	ld b, $0
-.okay
-	push bc
-	call TakeDamage
-	call .damage_taken
-	pop bc
+	ret c
+
+.check_affection
+	call CheckOpponentAffection
+	ld b, 0
+	ret z
+
+	; chance to endure: AffLevel * 5 + 5
+	inc a
+	ld c, a
+	ld a, 20
+	call BattleRandomRange
+	cp c
+	ret nc
+	ld b, 5
+	ret
+
+ResolveSelfEndurance:
+	call StackCallOpponentTurn
+ResolveEndurance:
+; Used after the damage to print endurance messages, consume items, etc.
 	ld a, b
 	and a
 	ret z
@@ -2806,33 +2877,6 @@ BattleCommand_applydamage:
 	pop af
 	dec a
 	jmp nz, ConsumeOpponentItem
-	ret
-
-.damage_taken
-	ld hl, wCurDamage + 1
-	ld de, wDamageTaken + 1
-	ld a, [de]
-	add [hl]
-	ld [de], a
-	dec de
-	dec hl
-	ld a, [de]
-	push af
-	and $f0
-	ld b, a
-	pop af
-	ld a, [de]
-	adc [hl]
-	ld c, a
-	sub b
-	and $f0
-	ld a, $f
-	jr nz, .got_hi_damage
-	ld a, c
-.got_hi_damage
-	and $f
-	or b
-	ld [de], a
 	ret
 
 GetFailureResultText:
@@ -2946,7 +2990,7 @@ BattleCommand_criticaltext:
 
 ; If there is no message to be printed, wait 20 frames.
 	call CheckCrit
-	jr z, .wait
+	jmp z, .wait
 
 	; At level 3 affection, critical hit chance is doubled.
 	; Thus, if this applies, show the relevant msg 50% of the
@@ -2966,28 +3010,65 @@ BattleCommand_criticaltext:
 	call StdBattleTextbox
 
 .crit_text_done
-	; Add 1 to the critical hit count if it's the player's turn
+	; Add 1 to the critical hit count if it's the player's turn.
+	; For now, this is only used to track evolution.
+	; Are we in a link battle?
 	ld a, [wLinkMode]
 	and a
 	jr nz, .cont
+
+	; Are we inside the Battle Tower?
 	ld a, [wInBattleTowerBattle]
 	and a
 	jr nz, .cont
+
+	; Is the player even the attacker?
 	ldh a, [hBattleTurn]
 	and a
 	jr nz, .cont
+
+	; Increment the counter.
 	ld hl, wCriticalCount
-	ld a, [wCurBattleMon]
+	call GetFutureSightUser
 	ld c, a
 	ld b, 0
 	add hl, bc
 	inc [hl]
-	ld a, [hl]
-	cp 3
-	jr c, .cont
+	jr nz, .no_overflow
+	dec [hl]
+
+.no_overflow
+	; Check if we can evolve this way.
+	ld b, [hl]
+
+	push bc
+	ld a, MON_SPECIES
+	call TrueUserPartyAttr
+	ld c, a
+	ld a, MON_FORM
+	call TrueUserPartyAttr
+	ld b, a
+	farcall GetEvolution
+.loop
+	pop bc
+	jr z, .cont
+	cp EVOLVE_CRIT
+	jr nz, .next
+
+	; Check if we hit the proper crit amount.
+	ld a, b
+	cp e
+	jr nc, .found_crit_evo
+
+.next
+	push bc
+	farcall GetNextEvolution
+	jr .loop
+
+.found_crit_evo
 	ld b, SET_FLAG
 	ld hl, wEvolvableFlags
-	farcall SmallFlagAction ; c still contains wCurBatlteMon
+	farcall SmallFlagAction
 
 .cont
 	call ResetCrit
@@ -3473,7 +3554,10 @@ BattleCommand_posthiteffects:
 	call GetOpponentIgnorableAbility
 	cp SHIELD_DUST
 	ret z
+	push bc
 	call GetOpponentItemAfterUnnerve
+	ld a, b
+	pop bc
 	cp HELD_COVERT_CLOAK
 	ret z
 	call CheckSubHit
@@ -3874,6 +3958,8 @@ EndMoveDamageChecks:
 	jr z, .got_stat
 	ld b, SP_DEFENSE
 .got_stat
+	call CheckSubHit
+	ret nz
 	ld a, BATTLE_VARS_MOVE_CATEGORY
 	call GetBattleVar
 	cp c
@@ -4761,10 +4847,16 @@ TakeOpponentDamage:
 	or b
 	jr z, .did_no_damage
 
+	push bc
+	push hl
+	call CheckSelfEndurance
+	pop hl
 	ld a, [hld]
 	ld c, a
 	ld b, [hl]
 	farcall SubtractHPFromUser_SkipItems
+	pop bc
+	call ResolveSelfEndurance
 .did_no_damage
 	jmp RefreshBattleHuds
 
@@ -6322,6 +6414,8 @@ CheckSubstituteOpp:
 	call GetTrueUserIgnorableAbility
 	cp INFILTRATOR
 	ret z
+CheckSubstituteOpp_IgnoreInfiltrator:
+; Infiltrator doesn't work against Substitute for Transform.
 	call GetFutureSightUser
 	jr c, .not_future_sight
 	xor a

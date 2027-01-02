@@ -412,6 +412,13 @@ GetSpeed::
 	; Double speed, but only for Ditto
 	farcall UserValidBattleItem
 	jr nz, .done
+
+	; Does not work when Transformed at all.
+	ld a, BATTLE_VARS_SUBSTATUS2
+	call GetBattleVar
+	bit SUBSTATUS_TRANSFORMED, a
+	jr nz, .done
+
 	ln a, 2, 1 ; x2
 .apply_item_mod
 	call MultiplyAndDivide
@@ -1825,6 +1832,10 @@ _SubtractHPFromEnemy:
 CheckEnigmaBerry:
 ; Check if user's Enigma Berry applies. Needs a separate handler from other
 ; berries due to Berserk quirks (Enigma > Berserk > other healing berries).
+	; Don't heal if we fainted...
+	call HasUserFainted
+	ret z
+
 	; Were we hit with a super-effective attack?
 	ld a, [wTypeModifier]
 	cp EFFECTIVE + 1
@@ -2631,7 +2642,10 @@ LostBattle:
 
 .LostLinkBattle:
 	call UpdateEnemyMonInParty
-	call CheckEnemyTrainerDefeated
+
+	; Check if both sides forfeited.
+	ld a, [wBattleAction]
+	cp BATTLEACTION_FORFEIT
 	jr nz, .not_tied
 	ld hl, TiedAgainstText
 	ld a, [wBattleResult]
@@ -3373,7 +3387,7 @@ SpikesDamage_GotAbility:
 	farcall CheckAirborne
 	pop bc
 	pop de
-	jr nz, .end_hazards
+	jmp nz, HandleEntryItems ; skip hazards below if airborne
 
 	ldh a, [hBattleTurn]
 	and a
@@ -3396,7 +3410,7 @@ SpikesDamage_GotAbility:
 	pop bc
 	pop hl
 	call .ToxicSpikes
-.end_hazards
+
 	jr HandleEntryItems
 
 .RemoveToxicSpikesIfPoisonType:
@@ -3446,7 +3460,7 @@ SpikesDamage_GotAbility:
 	ld b, 1
 	farcall CanPoisonTarget
 	pop hl
-	jr z, .switchturn
+	jr nz, .switchturn
 
 	ld a, [hl]
 	and HAZARDS_TOXIC_SPIKES

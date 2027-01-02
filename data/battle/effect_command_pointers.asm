@@ -81,6 +81,7 @@ BattleCommandPointers:
 	command falseswipe
 	command healbell
 	command hastarget
+	command pressure
 	command triplekick
 	command kickcounter
 	command thief
@@ -118,7 +119,6 @@ BattleCommandPointers:
 	command checkfuturesight
 	command futuresight
 	command doubleminimizedamage
-	command thunderaccuracy
 	command teleport
 	command switchout
 	command resettypematchup
